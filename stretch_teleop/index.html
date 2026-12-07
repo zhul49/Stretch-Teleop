@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stretch Quest Teleop</title>
+<style>
+  :root { --bg: #111418; --fg: #e8eaed; --dim: #9aa0a6; --ok: #5bd17a; --bad: #ff6b6b; --rec: #ff4d4d; --btn: #2d6cdf; }
+  body { margin: 0; padding: 24px 16px; background: var(--bg); color: var(--fg); font: 18px/1.4 system-ui, sans-serif; }
+  h1 { font-size: 24px; margin: 0 0 12px; }
+  button { font-size: 22px; padding: 16px 28px; border: 0; border-radius: 10px; background: var(--btn); color: #fff; }
+  button:disabled { opacity: 0.4; }
+  #status { margin: 16px 0; font-family: ui-monospace, monospace; white-space: pre; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); } .rec { color: var(--rec); font-weight: bold; }
+  table { border-collapse: collapse; color: var(--dim); font-size: 16px; }
+  td { padding: 2px 12px 2px 0; }
+</style>
+</head>
+<body>
+<h1>Stretch Quest teleop</h1>
+<p style="color:#9aa0a6;font-size:15px;margin:0 0 10px">In XR the robot's head camera sits in front of you and follows your head, the wrist camera to its right (right stick click pins / unpins them). Any browser: <a href="/view" style="color:#8ab4f8">/view</a>.</p>
+<button id="enter" disabled>Enter XR</button>
+<div id="status">starting ...</div>
+<table>
+  <tr><td>Left grip or trigger (hold)</td><td>deadman: released = every velocity 0, servo targets hold</td></tr>
+  <tr><td>Left stick</td><td>base: up / down = forward / back, left / right = turn</td></tr>
+  <tr><td>Right stick</td><td>up / down = lift up / down, right / left = arm out / in</td></tr>
+  <tr><td>Right grip + right stick</td><td>wrist: left / right = yaw, up / down = pitch (lift and arm stop)</td></tr>
+  <tr><td>Right grip (--arm clutch)</td><td>clutch (face the desk): the gripper follows your hand: forward = reach out, up = lift, left / right = base slides (with left grip), turn / tilt = wrist yaw / pitch</td></tr>
+  <tr><td>Right trigger (tap)</td><td>gripper: close / open (toggle, 1 buzz)</td></tr>
+  <tr><td>A</td><td>go to the start pose (lift, arm, head, wrist, gripper open; not while recording)</td></tr>
+  <tr><td>B</td><td>head pan follows your head: on / off (reference = where you look now)</td></tr>
+  <tr><td>X tap</td><td>start recording (3 short buzzes)</td></tr>
+  <tr><td>Y tap</td><td>stop and save the episode (1 long buzz)</td></tr>
+  <tr><td>Y held 1 s (recording)</td><td>discard this episode (2 long buzzes)</td></tr>
+  <tr><td>(guard)</td><td>with --guard on, a person near the base / arm overrides the sticks: SAFETY STOP / RETREAT banner, 2 strong buzzes; 1 soft buzz when clear</td></tr>
+  <tr><td>Left stick click</td><td>robot head back to centre (and the follow reference reset: do it facing the robot's forward)</td></tr>
+  <tr><td>Right stick click</td><td>camera panels: follow your head (default) / pinned where you look now</td></tr>
+  <tr><td>4 short buzzes</td><td>refused: not at the start pose, or the robot is not live</td></tr>
+  <tr><td>Long buzz</td><td>the stream stopped, the robot stopped (watchdog / runstop)</td></tr>
+</table>
+<script>
+"use strict";
+// Streams both controllers (grip pose + xr-standard gamepad) and the head pose over a WebSocket to quest_server.py, once per XR frame.
+// Stretch teleop page: WebXR controller/head poses out over the WebSocket, camera frames and status back.
+const statusEl = document.getElementById("status");
+const enterBtn = document.getElementById("enter");
+let ws = null, wsOpen = false, rtt = -1, seq = 0, sent = 0, lastRateT = performance.now(), rate = 0;
+let session = null, refSpace = null, gl = null, mode = null, robot = "-", rec = "-", recording = false, ep = "-";
+let recStart = 0, lastResult = null, yDownAt = null;   // banner: recording clock, the last saved / deleted / refused, Y hold start
+let guard = { mode: "pass", text: "", applied: false, t: 0 };   // the depth safety guard's decision (stretch_quest_teleop.py --guard)
+const prevPressed = { left: [], right: [] };
+
+// diagnostics: page events go to the server terminal over plain HTTPS POST, so they arrive even when the WebSocket does not
+function log(text) {
+  try { fetch("/log", { method: "POST", body: String(text), keepalive: true }); } catch (e) {}
+}
+window.addEventListener("error", (e) => log(`js error: ${e.message} @${e.lineno}`));
+window.addEventListener("unhandledrejection", (e) => log(`js rejection: ${e.reason}`));
+log(`page loaded: ${navigator.userAgent}; webxr=${!!navigator.xr}; secure=${window.isSecureContext}`);
+
+function connect() {
+  ws = new WebSocket(`wss://${location.host}/ws?v=5`);   // v must match quest_server.py PAGE_VERSION, else the server reloads us
+  ws.onopen = () => { wsOpen = true; log("ws open"); };
+  ws.onclose = (ev) => { if (wsOpen) log(`ws closed: code ${ev.code} ${ev.reason}`); else log(`ws failed: code ${ev.code}`);
+                         wsOpen = false; buzzAll(0.8, 300); setTimeout(connect, 1000); };
+  ws.onerror = () => {};
+  ws.binaryType = "arraybuffer";
+  ws.onmessage = (ev) => {
+    if (ev.data instanceof ArrayBuffer) { onImage(ev.data); return; }
+    const msg = JSON.parse(ev.data);
+    if (msg.type === "pong") rtt = performance.now() - msg.t;
+    if (msg.type === "status") { if (msg.fsm !== robot) announce(msg.fsm, robot); robot = msg.fsm; if (msg.episode !== undefined) ep = msg.episode; }
+    if (msg.type === "record") { rec = msg.text || msg.state; recording = msg.state === "recording"; announceRecord(msg.state);
+                                 if (recording) recStart = performance.now(); else lastResult = { state: msg.state, text: rec, t: performance.now() }; }
+    if (msg.type === "guard") { announceGuard(msg.mode, guard.mode); guard = { mode: msg.mode, text: msg.text || "", applied: !!msg.applied, t: performance.now() }; }
+    if (msg.type === "reload") { log("reload requested"); const s = session; (s ? s.end() : Promise.resolve()).finally(() => location.reload()); }
+  };
+}
+connect();
+setInterval(() => { if (wsOpen) ws.send(JSON.stringify({ type: "ping", t: performance.now() })); }, 500);
+
+function render() {
+  statusEl.innerHTML =
+    `server  : <span class="${wsOpen ? "ok" : "bad"}">${wsOpen ? "connected" : "DISCONNECTED"}</span>\n` +
+    `xr      : ${session ? mode : "not in XR"}\n` +
+    `stream  : ${rate.toFixed(0)} Hz\n` +
+    `video   : ${imgRate.toFixed(0)} Hz\n` +
+    `rtt     : ${rtt < 0 ? "-" : rtt.toFixed(0) + " ms"}\n` +
+    `robot   : ${robot}\n` +
+    `episode : ${ep}\n` +
+    `record  : <span class="${recording ? "rec" : ""}">${rec}</span>\n` +
+    `guard   : ${guard.mode === "pass" ? "clear" : guard.text + (guard.applied ? "" : " (monitor)")}`;
+}
+setInterval(render, 250);
+
+function buzz(source, intensity, ms) {
+  try { source.gamepad.hapticActuators[0].pulse(intensity, ms); } catch (e) {}
+}
+function buzzAll(intensity, ms) {
+  if (!session) return;
+  for (const s of session.inputSources) if (s.gamepad) buzz(s, intensity, ms);
+}
+function pulses(n, intensity, ms) {
+  for (let i = 0; i < n; i++) setTimeout(() => buzzAll(intensity, ms), i * (ms + 150));
+}
+
+// robot state change -> haptic pattern (nothing is drawn in XR; the robot itself is visible through passthrough)
+function announce(state, previous) {
+  if (state === "stopped" || state === "runstop" || state === "quest silent") pulses(1, 1.0, 600);
+  else if (state === "start pose") pulses(2, 0.6, 120);
+  else if (state === "gripper closed" || state === "gripper open") pulses(1, 0.7, 60);
+  else if (state === "head follow on") pulses(2, 0.5, 60);
+  else if (state === "head follow off") pulses(1, 0.5, 60);
+  else if (state === "clutch on") pulses(1, 0.6, 50);
+  else if (state === "clutch off") pulses(1, 0.3, 50);
+  else if (state === "refused") pulses(4, 1.0, 80);
+}
+
+// safety guard: stop / retreat = 2 strong pulses, slow = 1, clear again = 1 soft
+function announceGuard(mode, previous) {
+  if (mode === previous) return;
+  if (mode === "stop" || mode === "retreat") pulses(2, 1.0, 150);
+  else if (mode === "slow") pulses(1, 0.6, 100);
+  else if (mode === "pass") pulses(1, 0.4, 60);
+}
+
+// recording events: start = 3 short, saved = 1 long, discarded = 2 long, failed / refused = 4 short
+function announceRecord(state) {
+  const pattern = { recording: [3, 0.7, 80], saved: [1, 0.9, 500], discarded: [2, 0.9, 400], failed: [4, 1.0, 80], refused: [4, 1.0, 80] }[state];
+  if (!pattern) return;
+  pulses(...pattern);
+}
+
+function pose7(p) {
+  if (!p) return null;
+  const t = p.transform, a = t.position, o = t.orientation;
+  return [a.x, a.y, a.z, o.x, o.y, o.z, o.w];
+}
+
+// ---- camera panels: the robot's head and wrist frames (/head.jpg, /wrist.jpg, ~10 Hz) on two quads in the local space
+const VS = `#version 300 es
+in vec3 p; in vec2 uv; uniform mat4 proj; uniform mat4 view; uniform mat4 model; out vec2 v;
+void main() { v = uv; gl_Position = proj * view * model * vec4(p, 1.0); }`;
+const FS = `#version 300 es
+precision mediump float; in vec2 v; uniform sampler2D tex; out vec4 o;
+void main() { o = texture(tex, v); }`;
+// panel quads in HEAD space (x right, y up, z back, metres): the head camera straight ahead, the wrist camera to its right
+const panels = [
+  { name: "head.jpg", cx: 0.0, cy: -0.05, cz: -1.0, hw: 0.18, hh: 0.32, ok: false },     // 720x1280 portrait head image
+  { name: "wrist.jpg", cx: 0.42, cy: -0.10, cz: -1.0, hw: 0.20, hh: 0.15, ok: false },   // 640x480 wrist image
+  { name: "banner", cx: 0.0, cy: 0.335, cz: -1.0, hw: 0.30, hh: 0.05, ok: false },        // recording status, drawn below
+];
+
+// ---- recording banner above the head camera: READY / REC + clock + what Y does / SAVED / DELETED / REFUSED
+const bannerCanvas = document.createElement("canvas");
+bannerCanvas.width = 1200; bannerCanvas.height = 200;
+let bannerKey = "";
+function bannerContent() {
+  const now = performance.now();
+  if (!wsOpen) return { bg: "#555", big: "NO CONNECTION", small: "the teleop server is not reachable" };
+  if (guard.mode !== "pass" && now - guard.t < 3000) {   // the guard overrides the sticks: say so over everything else
+    const bg = guard.mode === "stop" ? "#c62828" : guard.mode === "retreat" ? "#e65100" : "#b38f00";
+    const big = (guard.applied ? "" : "(monitor) ") + "SAFETY " + guard.mode.toUpperCase();
+    const small = (recording ? `REC ${((now - recStart) / 1000).toFixed(0)} s  ·  ` : "") + guard.text.replace(/^SAFETY \w+: /, "");
+    return { bg, big, small };
+  }
+  if (recording) {
+    const t = ((now - recStart) / 1000).toFixed(0);
+    if (yDownAt !== null) {
+      const f = Math.min(1, (now - yDownAt) / 1000);
+      return f >= 1 ? { bg: "#b35c00", big: "DELETING ...", small: "let go of Y" }
+                    : { bg: "#b30000", big: `REC ${t} s`, small: "let go = SAVE  ·  keep holding = DELETE", bar: f };
+    }
+    return { bg: "#b30000", big: `\u25CF REC ${t} s`, small: "Y tap = end + save   ·   hold Y 1 s = delete" };
+  }
+  if (lastResult && now - lastResult.t < 4000) {
+    const c = { saved: ["#1e7d32", "SAVED"], discarded: ["#b35c00", "DELETED"], refused: ["#7a1f1f", "NOT RECORDING"], failed: ["#7a1f1f", "FAILED"] }[lastResult.state];
+    if (c) return { bg: c[0], big: c[1], small: lastResult.text };
+  }
+  return { bg: "#303438", big: "READY", small: `X = start recording   ·   robot: ${robot}` };
+}
+function updateBanner() {
+  const pn = panels[2];
+  if (!gl || !pn.tex) return;
+  const c = bannerContent();
+  const key = JSON.stringify(c);
+  if (key === bannerKey && pn.ok) return;
+  bannerKey = key;
+  const g = bannerCanvas.getContext("2d"), W = bannerCanvas.width, H = bannerCanvas.height;
+  g.fillStyle = c.bg; g.fillRect(0, 0, W, H);
+  if (c.bar !== undefined) { g.fillStyle = "#ff9800"; g.fillRect(0, H - 22, W * c.bar, 22); }
+  g.fillStyle = "#fff"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.font = "bold 92px sans-serif"; g.fillText(c.big, W / 2, 68, W - 40);
+  g.font = "44px sans-serif"; g.fillText(c.small, W / 2, 150, W - 40);
+  gl.bindTexture(gl.TEXTURE_2D, pn.tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bannerCanvas);
+  pn.ok = true;
+}
+let prog = null, placed = false, pinned = null;   // pinned = the head pose matrix the panels were frozen at (null = follow the head)
+
+function initPanels() {
+  const sh = (type, src) => { const h = gl.createShader(type); gl.shaderSource(h, src); gl.compileShader(h);
+    if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) log("shader: " + gl.getShaderInfoLog(h)); return h; };
+  prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) log("program: " + gl.getProgramInfoLog(prog));
+  prog.p = gl.getAttribLocation(prog, "p"); prog.uv = gl.getAttribLocation(prog, "uv");
+  prog.proj = gl.getUniformLocation(prog, "proj"); prog.view = gl.getUniformLocation(prog, "view"); prog.tex = gl.getUniformLocation(prog, "tex");
+  prog.model = gl.getUniformLocation(prog, "model");
+  for (const pn of panels) {
+    pn.tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, pn.tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    pn.vbo = gl.createBuffer();
+    // image row 0 (top) lands at texture v = 0 (the Quest browser ignores UNPACK_FLIP_Y for ImageBitmap): top vertices get v = 0
+    const v = (sx, sy, u, w) => [pn.cx + sx * pn.hw, pn.cy + sy * pn.hh, pn.cz, u, w];
+    gl.bindBuffer(gl.ARRAY_BUFFER, pn.vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([...v(-1, -1, 0, 1), ...v(1, -1, 1, 1), ...v(-1, 1, 0, 0), ...v(1, 1, 1, 0)]), gl.STATIC_DRAW);
+    pn.busy = false; pn.frames = 0;
+    placed = true;
+  }
+}
+
+// camera frames pushed by the server over the WebSocket: byte 0 = camera index, then the JPEG. A frame that arrives
+// while the previous one is still decoding is dropped (newest wins, no backlog).
+let imgRate = 0, imgCount = 0, imgRateT = performance.now();
+async function onImage(buf) {
+  const pn = panels[new Uint8Array(buf, 0, 1)[0]];
+  if (!pn || !gl || !pn.tex || pn.busy) return;
+  pn.busy = true;
+  try {
+    const bmp = await createImageBitmap(new Blob([buf.slice(1)], { type: "image/jpeg" }));
+    if (gl && pn.tex) {
+      gl.bindTexture(gl.TEXTURE_2D, pn.tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, bmp);
+      pn.ok = true;
+      if (pn === panels[0]) imgCount++;
+    }
+    bmp.close();
+  } catch (e) {}
+  pn.busy = false;
+  const now = performance.now();
+  if (now - imgRateT > 1000) { imgRate = imgCount * 1000 / (now - imgRateT); imgCount = 0; imgRateT = now; }
+}
+
+// left stick click: pin the panels where they are now (world-fixed) / let them follow the head again
+function togglePin(viewerPose) {
+  pinned = pinned ? null : new Float32Array(viewerPose.transform.matrix);
+}
+
+function drawPanels(viewerPose, layer) {
+  if (!prog || !placed) return;
+  gl.useProgram(prog);
+  gl.uniformMatrix4fv(prog.model, false, pinned || viewerPose.transform.matrix);
+  for (const view of viewerPose.views) {
+    const vp = layer.getViewport(view);
+    gl.viewport(vp.x, vp.y, vp.width, vp.height);
+    gl.uniformMatrix4fv(prog.proj, false, view.projectionMatrix);
+    gl.uniformMatrix4fv(prog.view, false, view.transform.inverse.matrix);
+    for (const pn of panels) {
+      if (!pn.ok) continue;
+      gl.bindBuffer(gl.ARRAY_BUFFER, pn.vbo);
+      gl.enableVertexAttribArray(prog.p); gl.vertexAttribPointer(prog.p, 3, gl.FLOAT, false, 20, 0);
+      gl.enableVertexAttribArray(prog.uv); gl.vertexAttribPointer(prog.uv, 2, gl.FLOAT, false, 20, 12);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, pn.tex); gl.uniform1i(prog.tex, 0);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+  }
+}
+
+function onFrame(time, frame) {
+  session.requestAnimationFrame(onFrame);
+  const layer = session.renderState.baseLayer;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
+  gl.clearColor(0, 0, 0, mode === "immersive-ar" ? 0 : 1);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  const viewerPose = frame.getViewerPose(refSpace);
+  updateBanner();
+  if (viewerPose) drawPanels(viewerPose, layer);
+  const msg = { type: "state", seq: seq++, t: performance.now(), rtt: rtt, mode: mode,
+                head: pose7(viewerPose), left: null, right: null };
+  for (const s of session.inputSources) {
+    if (!s.gamepad || (s.handedness !== "left" && s.handedness !== "right")) continue;
+    const g = s.gamepad, b = g.buttons;
+    const pressed = b.map((x) => (x.pressed ? 1 : 0));
+    // haptic confirmation when a grip (deadman / wrist modifier) closes
+    if (pressed[1] && !prevPressed[s.handedness][1]) buzz(s, 0.5, 40);
+    // right stick click: pin the camera panels in the room / let them follow the head again
+    if (s.handedness === "right" && pressed[3] && !prevPressed.right[3] && viewerPose) { togglePin(viewerPose); buzz(s, 0.4, 60); }
+    if (s.handedness === "left") yDownAt = pressed[5] ? (yDownAt ?? performance.now()) : null;   // Y hold -> banner countdown
+    prevPressed[s.handedness] = pressed;
+    msg[s.handedness] = {
+      pose: pose7(s.gripSpace ? frame.getPose(s.gripSpace, refSpace) : null),
+      axes: [g.axes[2] || 0, g.axes[3] || 0],            // thumbstick x (right +), y (down +)
+      trigger: b[0] ? b[0].value : 0, grip: b[1] ? b[1].value : 0,
+      buttons: pressed,                                   // 0 trigger, 1 grip, 3 stick click, 4 X/A, 5 Y/B
+    };
+  }
+  // drop a frame rather than queue behind a stalled socket: stale commands are worse than missing ones
+  if (wsOpen && ws.bufferedAmount < 2048) { ws.send(JSON.stringify(msg)); sent++; }
+  const now = performance.now();
+  if (now - lastRateT > 1000) { rate = sent * 1000 / (now - lastRateT); sent = 0; lastRateT = now; }
+}
+
+async function enterXR() {
+  mode = (await navigator.xr.isSessionSupported("immersive-ar")) ? "immersive-ar" : "immersive-vr";
+  session = await navigator.xr.requestSession(mode, { optionalFeatures: ["local-floor"] });
+  const canvas = document.createElement("canvas");
+  gl = canvas.getContext("webgl2", { xrCompatible: true, alpha: true });
+  await session.updateRenderState({ baseLayer: new XRWebGLLayer(session, gl) });
+  refSpace = await session.requestReferenceSpace("local");
+  placed = false; pinned = null; bannerKey = "";
+  initPanels();
+  session.addEventListener("end", () => { session = null; enterBtn.disabled = false; log("xr session ended"); });
+  log(`xr session started: ${mode}`);
+  enterBtn.disabled = true;
+  session.requestAnimationFrame(onFrame);
+}
+
+if (navigator.xr) {
+  navigator.xr.isSessionSupported("immersive-vr").then((ok) => { enterBtn.disabled = !ok; });
+  enterBtn.onclick = () => { log("enter XR pressed"); enterXR().catch((e) => { statusEl.textContent = "XR failed: " + e; log("XR failed: " + e); }); };
+} else {
+  statusEl.textContent = "WebXR not available (the page must be opened over https in the Quest browser)";
+}
+</script>
+</body>
+</html>

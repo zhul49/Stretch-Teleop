@@ -1,0 +1,1145 @@
+{
+  "schema_version": 1,
+  "source": {
+    "type": "user_supplied_rs_enumerate_devices_calibration_export",
+    "command": "rs-enumerate-devices -c",
+    "recorded_on": "2026-10-05",
+    "robot_hostname": "stretch-se3-XXXX",
+    "precision": "Copied at the printed precision. Rotation matrices are rounded in the command output.",
+    "status": "Used by the HRI head/wrist rectified color cameras; raw depth profiles, distortion and internal extrinsics remain reference data."
+  },
+  "conventions": {
+    "resolution": "[width, height] in pixels",
+    "intrinsics": "fx, fy, cx, cy in pixels; K = [[fx, 0, cx], [0, fy, cy], [0, 0, 1]]",
+    "distortion_coefficient_order": [
+      "k1",
+      "k2",
+      "p1",
+      "p2",
+      "k3"
+    ],
+    "distortion_model": "RealSense model names as printed; Inverse Brown Conrady is distinct from Brown Conrady.",
+    "extrinsics": "Rotation matrices stored as displayed rows; signed translation_xyz_m in metres. p_to = R @ p_from + t. Only nonredundant frame connections and the printed color-to-depth inverse are stored.",
+    "stream_names": "infrared_1 and infrared_2 are numbered SDK streams; infrared is the unnumbered stream printed for D405.",
+    "scope": "Transforms are between sensors within each device, not camera-to-robot or head-to-wrist mounting transforms."
+  },
+  "cameras": {
+    "head_d435i": {
+      "simulator_camera_name": "head_cam",
+      "model": "Intel RealSense D435i",
+      "serial_number": "239722072992",
+      "profiles": {
+        "depth_256x144": {
+          "streams": [
+            "depth"
+          ],
+          "resolution": [
+            256,
+            144
+          ],
+          "intrinsics": {
+            "fx": 655.354736328125,
+            "fy": 655.354736328125,
+            "cx": 135.509887695312,
+            "cy": 72.7646484375
+          },
+          "distortion": {
+            "model": "Brown Conrady",
+            "coefficients": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "depth_ir_424x240": {
+          "streams": [
+            "depth",
+            "infrared_1",
+            "infrared_2"
+          ],
+          "resolution": [
+            424,
+            240
+          ],
+          "intrinsics": {
+            "fx": 217.08625793457,
+            "fy": 217.08625793457,
+            "cx": 214.487655639648,
+            "cy": 120.253288269043
+          },
+          "distortion": {
+            "model": "Brown Conrady",
+            "coefficients": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "depth_ir_480x270": {
+          "streams": [
+            "depth",
+            "infrared_1",
+            "infrared_2"
+          ],
+          "resolution": [
+            480,
+            270
+          ],
+          "intrinsics": {
+            "fx": 245.758026123047,
+            "fy": 245.758026123047,
+            "cx": 242.816207885742,
+            "cy": 135.286743164062
+          },
+          "distortion": {
+            "model": "Brown Conrady",
+            "coefficients": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "depth_ir_640x360": {
+          "streams": [
+            "depth",
+            "infrared_1",
+            "infrared_2"
+          ],
+          "resolution": [
+            640,
+            360
+          ],
+          "intrinsics": {
+            "fx": 327.677368164062,
+            "fy": 327.677368164062,
+            "cx": 323.754943847656,
+            "cy": 180.38232421875
+          },
+          "distortion": {
+            "model": "Brown Conrady",
+            "coefficients": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "depth_ir_640x480": {
+          "streams": [
+            "depth",
+            "infrared_1",
+            "infrared_2"
+          ],
+          "resolution": [
+            640,
+            480
+          ],
+          "intrinsics": {
+            "fx": 393.212829589844,
+            "fy": 393.212829589844,
+            "cx": 324.505920410156,
+            "cy": 240.458786010742
+          },
+          "distortion": {
+            "model": "Brown Conrady",
+            "coefficients": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "depth_ir_848x100": {
+          "streams": [
+            "depth",
+            "infrared_1",
+            "infrared_2"
+          ],
+          "resolution": [
+            848,
+            100
+          ],
+          "intrinsics": {
+            "fx": 434.172515869141,
+            "fy": 434.172515869141,
+            "cx": 428.975311279297,
+            "cy": 50.5065765380859
+          },
+          "distortion": {
+            "model": "Brown Conrady",
+            "coefficients": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "depth_ir_848x480": {
+          "streams": [
+            "depth",
+            "infrared_1",
+            "infrared_2"
+          ],
+          "resolution": [
+            848,
+            480
+          ],
+          "intrinsics": {
+            "fx": 434.172515869141,
+            "fy": 434.172515869141,
+            "cx": 428.975311279297,
+            "cy": 240.506576538086
+          },
+          "distortion": {
+            "model": "Brown Conrady",
+            "coefficients": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "depth_ir_1280x720": {
+          "streams": [
+            "depth",
+            "infrared_1",
+            "infrared_2"
+          ],
+          "resolution": [
+            1280,
+            720
+          ],
+          "intrinsics": {
+            "fx": 655.354736328125,
+            "fy": 655.354736328125,
+            "cx": 647.509887695312,
+            "cy": 360.7646484375
+          },
+          "distortion": {
+            "model": "Brown Conrady",
+            "coefficients": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "ir_1280x800": {
+          "streams": [
+            "infrared_1",
+            "infrared_2"
+          ],
+          "resolution": [
+            1280,
+            800
+          ],
+          "intrinsics": {
+            "fx": 655.354736328125,
+            "fy": 655.354736328125,
+            "cx": 647.509887695312,
+            "cy": 400.7646484375
+          },
+          "distortion": {
+            "model": "Brown Conrady",
+            "coefficients": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "color_320x180": {
+          "streams": [
+            "color"
+          ],
+          "resolution": [
+            320,
+            180
+          ],
+          "intrinsics": {
+            "fx": 228.22248840332,
+            "fy": 228.167877197266,
+            "cx": 159.55224609375,
+            "cy": 94.7711563110352
+          },
+          "distortion": {
+            "model": "Inverse Brown Conrady",
+            "coefficients": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "color_320x240": {
+          "streams": [
+            "color"
+          ],
+          "resolution": [
+            320,
+            240
+          ],
+          "intrinsics": {
+            "fx": 304.296630859375,
+            "fy": 304.223846435547,
+            "cx": 159.40299987793,
+            "cy": 126.361541748047
+          },
+          "distortion": {
+            "model": "Inverse Brown Conrady",
+            "coefficients": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "color_424x240": {
+          "streams": [
+            "color"
+          ],
+          "resolution": [
+            424,
+            240
+          ],
+          "intrinsics": {
+            "fx": 304.296630859375,
+            "fy": 304.223846435547,
+            "cx": 211.40299987793,
+            "cy": 126.361541748047
+          },
+          "distortion": {
+            "model": "Inverse Brown Conrady",
+            "coefficients": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "color_640x360": {
+          "streams": [
+            "color"
+          ],
+          "resolution": [
+            640,
+            360
+          ],
+          "intrinsics": {
+            "fx": 456.444976806641,
+            "fy": 456.335754394531,
+            "cx": 319.1044921875,
+            "cy": 189.54231262207
+          },
+          "distortion": {
+            "model": "Inverse Brown Conrady",
+            "coefficients": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "color_640x480": {
+          "streams": [
+            "color"
+          ],
+          "resolution": [
+            640,
+            480
+          ],
+          "intrinsics": {
+            "fx": 608.59326171875,
+            "fy": 608.447692871094,
+            "cx": 318.805999755859,
+            "cy": 252.723083496094
+          },
+          "distortion": {
+            "model": "Inverse Brown Conrady",
+            "coefficients": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "color_848x480": {
+          "streams": [
+            "color"
+          ],
+          "resolution": [
+            848,
+            480
+          ],
+          "intrinsics": {
+            "fx": 608.59326171875,
+            "fy": 608.447692871094,
+            "cx": 422.805999755859,
+            "cy": 252.723083496094
+          },
+          "distortion": {
+            "model": "Inverse Brown Conrady",
+            "coefficients": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "color_960x540": {
+          "streams": [
+            "color"
+          ],
+          "resolution": [
+            960,
+            540
+          ],
+          "intrinsics": {
+            "fx": 684.66748046875,
+            "fy": 684.503662109375,
+            "cx": 478.65673828125,
+            "cy": 284.3134765625
+          },
+          "distortion": {
+            "model": "Inverse Brown Conrady",
+            "coefficients": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "color_1280x720": {
+          "streams": [
+            "color"
+          ],
+          "resolution": [
+            1280,
+            720
+          ],
+          "intrinsics": {
+            "fx": 912.889953613281,
+            "fy": 912.671508789062,
+            "cx": 638.208984375,
+            "cy": 379.084625244141
+          },
+          "distortion": {
+            "model": "Inverse Brown Conrady",
+            "coefficients": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "color_1920x1080": {
+          "streams": [
+            "color"
+          ],
+          "resolution": [
+            1920,
+            1080
+          ],
+          "intrinsics": {
+            "fx": 1369.3349609375,
+            "fy": 1369.00732421875,
+            "cx": 957.3134765625,
+            "cy": 568.626953125
+          },
+          "distortion": {
+            "model": "Inverse Brown Conrady",
+            "coefficients": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        }
+      },
+      "reported_extrinsics": {
+        "depth_to_color": {
+          "from_stream": "depth",
+          "to_stream": "color",
+          "rotation_matrix": [
+            [
+              0.999912,
+              0.0130116,
+              0.0025539
+            ],
+            [
+              -0.0130102,
+              0.999915,
+              -0.000594279
+            ],
+            [
+              -0.00256141,
+              0.000561,
+              0.999997
+            ]
+          ],
+          "translation_xyz_m": [
+            0.0145660005509853,
+            9.57065713009797e-05,
+            0.000658589764498174
+          ]
+        },
+        "color_to_depth": {
+          "from_stream": "color",
+          "to_stream": "depth",
+          "rotation_matrix": [
+            [
+              0.999912,
+              -0.0130102,
+              -0.00256141
+            ],
+            [
+              0.0130116,
+              0.999915,
+              0.000561
+            ],
+            [
+              0.0025539,
+              -0.000594279,
+              0.999997
+            ]
+          ],
+          "translation_xyz_m": [
+            -0.0145617881789804,
+            -0.000285595539025962,
+            -0.000695730675943196
+          ]
+        },
+        "depth_to_infrared_1": {
+          "from_stream": "depth",
+          "to_stream": "infrared_1",
+          "rotation_matrix": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0
+            ]
+          ],
+          "translation_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "depth_to_infrared_2": {
+          "from_stream": "depth",
+          "to_stream": "infrared_2",
+          "rotation_matrix": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0
+            ]
+          ],
+          "translation_xyz_m": [
+            -0.0502227135002613,
+            0.0,
+            0.0
+          ]
+        },
+        "depth_to_gyro": {
+          "from_stream": "depth",
+          "to_stream": "gyro",
+          "rotation_matrix": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0
+            ]
+          ],
+          "translation_xyz_m": [
+            -0.00552000012248755,
+            0.00510000018402934,
+            0.011739999987185
+          ]
+        },
+        "depth_to_accel": {
+          "from_stream": "depth",
+          "to_stream": "accel",
+          "rotation_matrix": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0
+            ]
+          ],
+          "translation_xyz_m": [
+            -0.00552000012248755,
+            0.00510000018402934,
+            0.011739999987185
+          ]
+        }
+      },
+      "reported_device_information": {
+        "usb_connection": "3.2",
+        "firmware_version": "5.16.0.1",
+        "recommended_firmware_version": "5.16.0.1",
+        "product_id": "0B3A",
+        "asic_serial_number": "238623062886"
+      },
+      "motion_intrinsics": {
+        "gyro": {
+          "bias_variances": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "noise_variances": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sensitivity_3x4": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              -1.1e-05
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              -2.9e-05
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              1e-06
+            ]
+          ]
+        },
+        "accel": {
+          "bias_variances": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "noise_variances": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sensitivity_3x4": [
+            [
+              1.005437,
+              -0.006778,
+              0.00775,
+              0.146007
+            ],
+            [
+              0.008169,
+              1.007429,
+              0.016695,
+              -0.026827
+            ],
+            [
+              -0.003383,
+              -0.007733,
+              1.003977,
+              0.048162
+            ]
+          ]
+        }
+      }
+    },
+    "wrist_d405": {
+      "simulator_camera_name": "wrist_cam",
+      "model": "Intel RealSense D405",
+      "serial_number": "128422270608",
+      "profiles": {
+        "depth_ir_256x144": {
+          "streams": [
+            "depth",
+            "infrared",
+            "infrared_1"
+          ],
+          "resolution": [
+            256,
+            144
+          ],
+          "intrinsics": {
+            "fx": 635.299438476562,
+            "fy": 635.299438476562,
+            "cx": 120.985412597656,
+            "cy": 72.4336853027344
+          },
+          "distortion": {
+            "model": "Brown Conrady",
+            "coefficients": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "depth_ir_480x270": {
+          "streams": [
+            "depth",
+            "infrared",
+            "infrared_1"
+          ],
+          "resolution": [
+            480,
+            270
+          ],
+          "intrinsics": {
+            "fx": 238.2373046875,
+            "fy": 238.2373046875,
+            "cx": 237.369537353516,
+            "cy": 135.152633666992
+          },
+          "distortion": {
+            "model": "Brown Conrady",
+            "coefficients": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "depth_ir_640x360": {
+          "streams": [
+            "depth",
+            "infrared",
+            "infrared_1"
+          ],
+          "resolution": [
+            640,
+            360
+          ],
+          "intrinsics": {
+            "fx": 317.649719238281,
+            "fy": 317.649719238281,
+            "cx": 316.492706298828,
+            "cy": 180.216842651367
+          },
+          "distortion": {
+            "model": "Brown Conrady",
+            "coefficients": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "depth_ir_640x480": {
+          "streams": [
+            "depth",
+            "infrared",
+            "infrared_1"
+          ],
+          "resolution": [
+            640,
+            480
+          ],
+          "intrinsics": {
+            "fx": 379.764404296875,
+            "fy": 379.764404296875,
+            "cx": 315.806884765625,
+            "cy": 240.259246826172
+          },
+          "distortion": {
+            "model": "Brown Conrady",
+            "coefficients": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "depth_ir_848x480": {
+          "streams": [
+            "depth",
+            "infrared",
+            "infrared_1"
+          ],
+          "resolution": [
+            848,
+            480
+          ],
+          "intrinsics": {
+            "fx": 420.885894775391,
+            "fy": 420.885894775391,
+            "cx": 419.352844238281,
+            "cy": 240.287322998047
+          },
+          "distortion": {
+            "model": "Brown Conrady",
+            "coefficients": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "depth_ir_1280x720": {
+          "streams": [
+            "depth",
+            "infrared",
+            "infrared_1"
+          ],
+          "resolution": [
+            1280,
+            720
+          ],
+          "intrinsics": {
+            "fx": 635.299438476562,
+            "fy": 635.299438476562,
+            "cx": 632.985412597656,
+            "cy": 360.433685302734
+          },
+          "distortion": {
+            "model": "Brown Conrady",
+            "coefficients": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "color_424x240": {
+          "streams": [
+            "color"
+          ],
+          "resolution": [
+            424,
+            240
+          ],
+          "intrinsics": {
+            "fx": 213.634338378906,
+            "fy": 213.283477783203,
+            "cx": 212.173522949219,
+            "cy": 120.321411132812
+          },
+          "distortion": {
+            "model": "Inverse Brown Conrady",
+            "coefficients": [
+              -0.0537582784891129,
+              0.0592294409871101,
+              -0.000211199352634139,
+              0.000438824121374637,
+              -0.0184130501002073
+            ]
+          }
+        },
+        "color_480x270": {
+          "streams": [
+            "color"
+          ],
+          "resolution": [
+            480,
+            270
+          ],
+          "intrinsics": {
+            "fx": 240.338653564453,
+            "fy": 239.943923950195,
+            "cx": 240.195205688477,
+            "cy": 135.361587524414
+          },
+          "distortion": {
+            "model": "Inverse Brown Conrady",
+            "coefficients": [
+              -0.0537582784891129,
+              0.0592294409871101,
+              -0.000211199352634139,
+              0.000438824121374637,
+              -0.0184130501002073
+            ]
+          }
+        },
+        "color_640x480": {
+          "streams": [
+            "color"
+          ],
+          "resolution": [
+            640,
+            480
+          ],
+          "intrinsics": {
+            "fx": 427.268737792969,
+            "fy": 426.566955566406,
+            "cx": 320.347015380859,
+            "cy": 240.642822265625
+          },
+          "distortion": {
+            "model": "Inverse Brown Conrady",
+            "coefficients": [
+              -0.0537582784891129,
+              0.0592294409871101,
+              -0.000211199352634139,
+              0.000438824121374637,
+              -0.0184130501002073
+            ]
+          }
+        },
+        "color_848x480": {
+          "streams": [
+            "color"
+          ],
+          "resolution": [
+            848,
+            480
+          ],
+          "intrinsics": {
+            "fx": 427.268676757812,
+            "fy": 426.566955566406,
+            "cx": 424.347045898438,
+            "cy": 240.642822265625
+          },
+          "distortion": {
+            "model": "Inverse Brown Conrady",
+            "coefficients": [
+              -0.0537582784891129,
+              0.0592294409871101,
+              -0.000211199352634139,
+              0.000438824121374637,
+              -0.0184130501002073
+            ]
+          }
+        },
+        "color_1280x720": {
+          "streams": [
+            "color"
+          ],
+          "resolution": [
+            1280,
+            720
+          ],
+          "intrinsics": {
+            "fx": 640.903076171875,
+            "fy": 639.850463867188,
+            "cx": 640.520568847656,
+            "cy": 360.964233398438
+          },
+          "distortion": {
+            "model": "Inverse Brown Conrady",
+            "coefficients": [
+              -0.0537582784891129,
+              0.0592294409871101,
+              -0.000211199352634139,
+              0.000438824121374637,
+              -0.0184130501002073
+            ]
+          }
+        }
+      },
+      "reported_extrinsics": {
+        "depth_to_color": {
+          "from_stream": "depth",
+          "to_stream": "color",
+          "rotation_matrix": [
+            [
+              0.999981,
+              0.00235966,
+              -0.00569663
+            ],
+            [
+              -0.00236745,
+              0.999996,
+              -0.00136018
+            ],
+            [
+              0.0056934,
+              0.00137364,
+              0.999983
+            ]
+          ],
+          "translation_xyz_m": [
+            2.90480215880962e-06,
+            -8.45363501866814e-06,
+            8.57310806168243e-05
+          ]
+        },
+        "color_to_depth": {
+          "from_stream": "color",
+          "to_stream": "depth",
+          "rotation_matrix": [
+            [
+              0.999981,
+              -0.00236745,
+              0.0056934
+            ],
+            [
+              0.00235966,
+              0.999996,
+              0.00137364
+            ],
+            [
+              -0.00569663,
+              -0.00136018,
+              0.999983
+            ]
+          ],
+          "translation_xyz_m": [
+            -3.41286181537725e-06,
+            8.32898513181135e-06,
+            -8.5724561358802e-05
+          ]
+        },
+        "depth_to_infrared": {
+          "from_stream": "depth",
+          "to_stream": "infrared",
+          "rotation_matrix": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0
+            ]
+          ],
+          "translation_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "depth_to_infrared_1": {
+          "from_stream": "depth",
+          "to_stream": "infrared_1",
+          "rotation_matrix": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0
+            ]
+          ],
+          "translation_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "reported_device_information": {
+        "usb_connection": "2.1",
+        "firmware_version": "5.12.14.100",
+        "recommended_firmware_version": "5.16.0.1",
+        "product_id": "0B5B",
+        "asic_serial_number": "215123071645"
+      }
+    }
+  },
+  "reported_notes": [
+    "Profiles with identical printed intrinsics are grouped by streams. Select the actual stream and resolution; some modes are cropped, so simple scaling between modes is not generally valid.",
+    "The D435i export contains valid 848x100 depth and infrared intrinsics despite earlier summary claims. Failed intrinsics queries are not used as calibration data.",
+    "D405 color and depth have different intrinsics and a small but nonzero rigid transform. They must not be treated as identical camera models.",
+    "The D405 reported frame rates depend on the stream and resolution: for example 640x480 color/depth supports 30/15/5 Hz, while 256x144 depth supports 90 Hz. USB 2.1 does not imply a universal 30 Hz limit.",
+    "The export does not provide a transform between the two separate cameras or either camera and the robot base."
+  ]
+}

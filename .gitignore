@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+teleop_episodes/
+teleop_export*/
+videos/
+stretch_teleop/realsense_calibration.json
+stretch_teleop/*.pt
+quest_certs/
