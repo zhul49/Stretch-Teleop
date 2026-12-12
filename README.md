@@ -1,249 +1,203 @@
 # Stretch-Teleop
 
-VR teleoperation and demonstration recording for the **Hello Robot Stretch 3** with a **Meta Quest 3**.
+I needed a few hundred demonstrations on a Hello Robot Stretch 3 to fine-tune a vision-language-action policy (π0.5),
+and I wanted to collect them the way I'd actually do the task: by reaching out and doing it. This is the teleop I
+built for that. You put on a Meta Quest 3, open a web page, and drive the robot while looking through its cameras.
+Squeeze the grip and the gripper follows your hand.
 
-The operator puts on the headset, opens a web page, and drives the robot while watching its head and wrist cameras inside
-the headset. The robot's gripper follows the operator's hand. Every demonstration is recorded at 10 Hz (both camera
-images, the robot's joint state, and the exact commands that were sent), in a format that converts directly into a
-LeRobot dataset for training vision-language-action policies such as π0.5.
+Nothing gets installed on the headset. It only loads a page served by the robot, and everything else is plain Python
+running on the robot's own computer.
 
-An optional **depth safety guard** (YOLO person segmentation and a control-barrier-function QP) sits between the operator
-and the robot, so demonstrations can be collected with people walking in front of the robot or reaching into its
-workspace.
-
-Nothing is installed on the headset. Everything runs on the robot's onboard computer in plain Python.
+I've recorded 210 demonstrations with it so far: picking things up, putting things in a box, stacking cups, with and
+without a person getting in the way.
 
 ```
-Quest browser (index.html, WebXR)  --wss :8443-->  quest_server.py  --UDP 5920-->  stretch_quest_teleop.py   (stretch_body, cameras, recorder)
-                                                   (on the robot)   <--UDP 5919--  robot / recording status  (haptics on the controllers)
-                                   <-- camera JPEGs over the same WebSocket (head + wrist views in the headset)
+Quest browser (index.html, WebXR)  --wss :8443-->  quest_server.py  --UDP 5920-->  stretch_quest_teleop.py
+                                                   (on the robot)   <--UDP 5919--  robot + recording status (controller buzzes)
+                                   <-- head and wrist camera images, shown as panels in the headset
 ```
 
----
+## What you need
 
-## Contents
+- A Stretch 3 with its stock cameras (RealSense D435i on the head, D405 on the wrist)
+- A Meta Quest 3. The built-in browser is enough
+- Both on the same network, so the headset can reach the robot's IP
 
-| Path | What it is |
-|---|---|
-| `stretch_teleop/quest_server.py` | HTTPS + WebSocket server (standard library only). Serves the WebXR page, forwards controller frames over UDP, pushes camera frames back. Generates a self-signed certificate on first use |
-| `stretch_teleop/index.html` | The WebXR page that runs in the Quest browser: controller and head poses out, camera panels and status in |
-| `stretch_teleop/quest_link.py` | UDP receiver and parser for the Quest frames (`QuestState`) |
-| `stretch_teleop/stretch_quest_teleop.py` | The teleop itself: input mapping, 10 Hz control loop, recorder, camera publisher |
-| `stretch_teleop/stretch_policy_client.py` | Robot and camera helpers used by the teleop (`StretchBody`, `RectifiedCamera`). Also a standalone client for running a remote policy server on the robot |
-| `stretch_teleop/teleop_guard.py`, `depth_guard.py`, `guard_perception.py` | The depth safety guard (`--guard`): YOLO person mask, depth, CBF-QP |
-| `stretch_teleop/hri_live_view.py` | Browser live view of the guard's perception |
-| `stretch_teleop/run_quest_teleop.sh`, `stop_quest_teleop.sh` | Start / clean stop on the robot |
-| `stretch_teleop/fake_quest.py`, `page_cmd.py` | A fake headset for testing without a Quest, and a remote page command (reload) |
-| `stretch_teleop/gripper_effort_probe.py` | Utility to measure gripper open/close positions on your robot |
-| `stretch_teleop/realsense_calibration.example.json` | Example camera calibration (replace with your own cameras, see below) |
-| `tools/deploy_to_robot.sh` | Copy `stretch_teleop/` to the robot |
-| `tools/pull_episodes.sh` | Copy recorded episodes from the robot to your workstation |
-| `tools/render_episode.py` | Render an episode to an mp4 (head + wrist) and still frames |
-| `tools/hri_teleop_export.py` | Convert episodes to a LeRobot v2.1 dataset (see "Exporting") |
-| `tests/test_quest_teleop.py` | Tests for the mapping, clutch, recorder, guard and exporter |
+On the robot: Python 3.10, `stretch_body` (I used 0.7.31), `numpy`, `opencv-python`, `pyrealsense2`, and `openssl` on
+the PATH. The safety guard additionally needs `scipy`, `ultralytics` (8.2) and `yolov8n-seg.pt` in `~/stretch_teleop/`.
 
----
+On your own machine you only need Python, `numpy` and `pytest` if you want to run the tools and tests, plus `ffmpeg`
+for rendering.
 
-## Requirements
+## Getting it running
 
-**Hardware**
-- Hello Robot Stretch 3 with its head camera (Intel RealSense D435i) and wrist camera (Intel RealSense D405)
-- Meta Quest 3 (the Quest browser with WebXR; nothing to install)
-- The headset and the robot on the same network (the headset must be able to reach the robot's IP address)
+**1. Calibrate the cameras.** The recorder undistorts both cameras so that frames look the same from robot to robot
+(head camera turned upright at 720×1280, wrist at 640×480). Copy
+`stretch_teleop/realsense_calibration.example.json` to `stretch_teleop/realsense_calibration.json` and put in your own
+serial numbers and intrinsics. `rs-enumerate-devices -c` on the robot prints them. The cameras are opened by serial, so
+those have to match.
 
-**On the robot**
-- Python 3.10, `stretch_body` (tested with 0.7.31), `numpy`, `opencv-python`, `pyrealsense2`
-- `openssl` on the PATH (to generate the page's self-signed certificate)
-- For the safety guard only: `scipy`, `ultralytics` (8.2 tested) and YOLOv8 segmentation weights `yolov8n-seg.pt` placed in `~/stretch_teleop/`
+**2. Copy it to the robot.**
+```
+tools/deploy_to_robot.sh <user>@<robot ip>
+```
 
-**On a workstation** (optional, for tools and tests): Python 3.10+, `numpy`, `pytest`; `ffmpeg` or `imageio-ffmpeg` for rendering.
+**3. Get the robot ready.** Home it after power-on (`stretch_robot_home.py`), release the run-stop, and make sure
+nothing else is talking to `stretch_body`.
 
----
-
-## Setup
-
-1. **Camera calibration.** The teleop rectifies both cameras to ideal pinhole images (the head camera rotated to
-   portrait 720×1280, the wrist camera 640×480), so recorded frames match between robots and between real and
-   simulated data. Copy `stretch_teleop/realsense_calibration.example.json` to `stretch_teleop/realsense_calibration.json`
-   and replace the serial numbers and intrinsics with your own cameras' values. `rs-enumerate-devices -c` on the
-   robot prints them. The cameras are opened by serial number, so the serials must match.
-2. **Deploy** to the robot:
-   ```
-   tools/deploy_to_robot.sh <user>@<robot ip>
-   ```
-   This copies `stretch_teleop/` to `~/stretch_teleop/` on the robot.
-3. **Robot ready.** Home the robot after power-on (`stretch_robot_home.py`), release the run-stop, and make sure nothing
-   else is using `stretch_body` (ROS drivers, other clients).
-
----
-
-## Running
-
-On the robot, from its own terminal (the Hello Robot environment is set in the login shell):
+**4. Start it.** On the robot:
 ```
 ~/stretch_teleop/run_quest_teleop.sh "pick up the apple" --live --arm clutch
 ```
-Over ssh, keep the login shell so `HELLO_FLEET_PATH` is set:
+or over ssh, which needs the login shell so the Hello Robot environment is loaded:
 ```
 ssh -t <user>@<robot ip> 'zsh -ic "~/stretch_teleop/run_quest_teleop.sh \"pick up the apple\" --live --arm clutch"'
 ```
+The sentence in quotes is the task. It's saved with every episode you record in that session.
 
-The first argument is the **task sentence** recorded with every episode of the session (episodes are grouped by it).
+**5. Put the headset on.** Open `https://<robot ip>:8443` in the Quest browser. The first time you'll get a certificate
+warning, because the robot signs its own; choose Advanced, then Proceed. Press **Enter XR**. Passthrough stays on, so
+you still see the room, with the head camera floating in front of you and the wrist camera next to it. Press **A** to
+send the robot to its start pose, then **X** to start recording.
 
-Then on the Quest:
-1. Open `https://<robot ip>:8443` in the browser (the launcher prints the address). The first time, accept the
-   certificate warning (Advanced, then Proceed).
-2. Press **Enter XR**. Passthrough stays on, so you see the robot and the room. The head camera appears in front of you
-   and the wrist camera beside it.
-3. Press **A** to move the robot to the start pose, then **X** to start recording.
+Ctrl-C stops it and saves any episode that's still open. `~/stretch_teleop/stop_quest_teleop.sh` does the same from
+another terminal.
 
-Stop with Ctrl-C (an open episode is saved first), or `~/stretch_teleop/stop_quest_teleop.sh` from another terminal.
+Leave off `--live` the first time. Without it nothing moves, but the cameras, the mapping and the headset all run, so
+you can check everything before the robot does anything.
 
-**Useful options** (`python3 stretch_quest_teleop.py --help` lists all)
+## Driving it
 
-| Option | Meaning |
+| Input | What it does |
 |---|---|
-| `--live` | Move the robot. Without it the teleop is a dry run: the robot is read, the mapping and cameras run, nothing moves, recording is refused |
-| `--arm clutch` | Hand-following arm (recommended). Default `sticks` drives lift and arm with the right stick |
-| `--speed-scale 0.5` | Halve every velocity cap |
-| `--gripper toggle` | Trigger tap toggles the gripper (default `hold`: trigger held = closed) |
-| `--start-lift`, `--start-extension`, `--start-finger` | Start pose |
-| `--record-anywhere` | Allow starting an episode away from the start pose |
-| `--guard monitor` / `--guard on` | Safety guard: log only / active (see below) |
-| `--sim` | No robot and no cameras (fakes), for workstation tests with `fake_quest.py` |
-| `--out` | Episode root (default `~/stretch_teleop_data`) |
+| Left grip or trigger, held | Deadman. Let go and everything stops |
+| Left stick | Drive the base: forward/back and turn |
+| Right grip, held (`--arm clutch`) | The gripper follows your hand from wherever it was when you squeezed. Push forward to extend, raise to lift, twist for wrist yaw, tilt for pitch. Let go and the arm freezes where it is |
+| Right stick | Lift and extend the old-fashioned way, when you're not using the clutch |
+| Right trigger | Close the gripper |
+| A | Go to the start pose |
+| B | Toggle the robot's head following yours |
+| X | Start an episode (three short buzzes) |
+| Y | Save the episode (one long buzz). Hold it for a second to throw the episode away instead |
+| Left stick click | Re-centre the head |
+| Right stick click | Pin the camera panels in the room, or have them follow you |
 
----
+Four short buzzes mean the robot refused something, usually because you tried to record away from the start pose. A
+long buzz means the connection dropped or the run-stop was pressed.
 
-## Controls
+The clutch is the part I'd point people to. Stand facing the same way the arm reaches, squeeze, and move your hand. It
+feels a lot more natural than steering an arm with a thumbstick, and the demonstrations come out smoother for it.
 
-The teleop sends the same 8 commands a policy would output, 10 times a second: base forward speed, base turn rate, lift
-speed, arm extension speed, wrist yaw target, head pan target, gripper open/close, wrist pitch target. Head tilt stays
-at −0.6 rad and wrist roll at 0.
+Speeds are capped (0.22 m/s for the base, 0.16 for the lift, 0.18 for the arm), small stick movements give fine
+control, and if the headset goes quiet for 0.3 seconds the robot stops by itself.
 
-| Input | Action |
+A few options worth knowing (`--help` lists the rest):
+
+| Option | |
 |---|---|
-| Left grip **or** trigger (hold) | Deadman. Released means every velocity is 0 (lift and arm held in place) |
-| Left stick | Base: up/down = forward/back (≤ 0.22 m/s), left/right = turn (≤ 0.45 rad/s) |
-| Right stick | Up/down = lift (≤ 0.16 m/s), right/left = arm out/in (≤ 0.18 m/s) |
-| Right grip + right stick | Wrist: left/right = yaw, up/down = pitch |
-| Right grip with `--arm clutch` | Face the direction the arm reaches. The gripper follows your hand from where it was when you squeezed. Forward/back = arm out/in, up/down = lift, left/right = slow base slide along the wheels (left grip held too), turning the controller = wrist yaw, tilting = wrist pitch. Releasing the grip freezes the arm |
-| Right trigger | Gripper (held = closed with `--gripper hold`, tap = toggle with `--gripper toggle`) |
-| A | Move to the start pose (not while recording) |
-| B | Head pan follows the headset yaw (on by default, B toggles) |
-| X tap | Start an episode (3 short buzzes). Only accepted at the start pose |
-| Y tap | Stop and save the episode (1 long buzz) |
-| Y held 1 s | Discard the episode (2 long buzzes) |
-| Left stick click | Re-centre the robot's head and the follow reference |
-| Right stick click | Camera panels follow your head (default) or stay pinned in the room |
-| 4 short buzzes | Refused (not at the start pose, recording in a dry run, A while recording) |
-| Long buzz | Stream lost, run-stop pressed, or the teleop exited |
+| `--live` | Actually move the robot |
+| `--arm clutch` | Hand-following arm. The default is `sticks` |
+| `--speed-scale 0.5` | Halve all the speed caps |
+| `--gripper toggle` | Tap to open/close, instead of hold to close |
+| `--record-anywhere` | Allow recording from any pose, not only the start pose |
+| `--guard monitor` / `--guard on` | The safety guard, described below |
+| `--sim` | Fake robot and cameras, for testing on a laptop |
 
-Small stick deflections give fine speeds (quadratic curve, 12 % dead zone). If no headset frame arrives for 0.3 s, every
-velocity goes to 0 until frames return.
+## Recording with people around
 
----
+I wanted demonstrations where someone reaches into the workspace, and I didn't want to trust my own reflexes for that.
+`--guard on` puts a safety layer between my hands and the robot. It gets the last word on every command, 10 times a
+second.
 
-## Safety guard
+- If a person is in front of the base, the base slows down from 0.9 m and stops at 0.35 m.
+- If a hand or body gets near the arm or gripper, the arm slows from 0.35 m, stops at 0.12 m, and backs away if they
+  come closer still.
+- If the depth image goes stale, nothing moves toward the front or the gripper.
+- Tables and walls are ignored unless you add `--guard-base-obstacles`.
 
-`--guard on` puts a depth-based safety layer between the operator and the robot, so demonstrations can include people.
-It answers last, every tick, whatever the operator commands.
+Underneath, a separate process finds people in both cameras with YOLOv8, uses depth to work out how far they are from
+the robot, and a small optimisation (a control-barrier-function QP) picks the command closest to mine that keeps that
+distance safe. The headset shows a banner and buzzes twice when it takes over. What gets recorded is the corrected
+command, so a policy trained on the data picks up the stopping and backing off as well.
 
-| The guard sees | What happens (base and arm only; wrist, head and gripper pass through) |
-|---|---|
-| A person ahead of the base | The base slows from 0.9 m and stops at 0.35 m from the bumper. Closer than that it backs away and turns away slowly |
-| A hand, arm or body near the gripper or the arm | Extension and lift slow from 0.35 m and stop at 0.12 m. Closer than that the arm retracts or lifts away |
-| No fresh depth for 0.6 s | Nothing moves toward the front or the gripper |
-| Walls, desks, boxes | Ignored by default (people only). `--guard-base-obstacles` adds a depth corridor ahead of the base |
+Run `--guard monitor` first. It logs what the guard would do without changing anything, which also means the arm
+**will** reach a person in that mode, so treat it as a dry run and nothing more.
 
-How it works. A child process (`guard_perception.py`) owns both RealSense cameras, runs YOLOv8 person segmentation, and
-measures the distance from the person's depth points to the robot's base, arm and gripper. A control-barrier-function QP
-(`depth_guard.py`) then finds the command closest to the operator's that keeps those distances safe. The headset shows
-a SAFETY STOP or RETREAT banner and buzzes twice when the guard takes over, once softly when it clears. The recorded
-action is the guarded one, so a policy trained on the data learns to stop and retreat too.
+Two things to be honest about. Neither camera can see directly under the arm, so a hand coming up from below is caught
+late. And the guard is heavy for the onboard computer: the 10 Hz loop sometimes hiccups, and I've seen single ticks
+take 0.4 seconds.
 
-Start with `--guard monitor` (the guard logs what it would do but never changes the command, so the arm **will** reach a
-person in this mode), then switch to `--guard on`. Other options: `--guard-no-retreat`, `--guard-lock-base`,
-`--guard-person-stop/slow`, `--guard-base-stop/slow`, `--guard-record out.mp4`, `--guard-view-port 8781`.
+The standalone version of the guard, with the earlier and simpler safety layers, lives in
+[HRI-Safety](https://github.com/zhul49/HRI-Safety).
 
-Limitations. Neither camera sees directly under the arm, so a hand coming from below the gripper is detected late. The
-guard adds load on the onboard computer, and the 10 Hz loop can stutter (single ticks up to ~0.4 s were observed).
+## What gets saved
 
-Test without a robot: `--sim --guard on --sim-person 4:6:front,9:11:hand` (seconds since start) together with
-`fake_quest.py --udp 127.0.0.1:5920`.
-
----
-
-## Recorded episodes
-
-On the robot: `~/stretch_teleop_data/<task slug>/<YYYYmmdd_HHMMSS>_epNNN/` (format `stretch_teleop_episode_v1`, about
-30 MB per 10 s):
+Each episode is a folder on the robot under `~/stretch_teleop_data/<task>/<date_time>_epNNN/`, roughly 30 MB per 10
+seconds:
 
 | File | Contents |
 |---|---|
-| `episode.json` | Task sentence, step count, duration, state and action names, camera shapes, start pose, mapping and options used, calibration hash |
-| `state.npy` | (T+1, 11) float: lift (m), total arm extension (m), head pan, head tilt, wrist yaw, wrist pitch, wrist roll, left / right finger (rad), measured base forward speed (m/s), base turn rate (rad/s) |
-| `actions.npy` | (T, 8) float: forward (m/s), turn (rad/s), lift (m/s), extension (m/s), wrist yaw target (rad), head pan target (rad), gripper close (0/1), wrist pitch target (rad) |
-| `time_s.npy` | (T+1,) seconds since the episode started |
-| `head_cam/*.jpg`, `wrist_cam/*.jpg` | One rectified frame per observation: head 720×1280 (portrait), wrist 640×480 |
-| `quest.npz` | The raw headset frame per tick (poses, sticks, buttons) |
-| `guard.npz` | With `--guard`: the operator's wanted command, the guard's command, mode, distances and reasons per tick |
+| `episode.json` | The task sentence, length, names of the state and action channels, and the settings used |
+| `state.npy` | 11 numbers per step: lift, arm extension, head pan and tilt, wrist yaw, pitch and roll, both fingers, and the base's measured forward and turning speed |
+| `actions.npy` | The 8 commands sent each step: base forward and turn, lift and extension speed, wrist yaw target, head pan target, gripper open/close, wrist pitch target |
+| `time_s.npy` | Time since the episode started |
+| `head_cam/`, `wrist_cam/` | One JPEG per step from each camera |
+| `quest.npz` | The raw controller and headset data |
+| `guard.npz` | With the guard on: what I asked for, what the guard allowed, and why |
 
-Alignment: T+1 observations and T actions, observation `j` precedes action `j`. An episode still open (or lost in a
-crash) keeps `recording.json` instead of `episode.json`. Episodes under 10 steps are discarded. A per-tick log of every
-session is written to `~/stretch_teleop/logs/`.
+Everything is sampled 10 times a second. There is one more observation than there are actions, and observation `j`
+comes just before action `j`. An episode that was interrupted keeps a `recording.json` in place of `episode.json`, and
+anything shorter than a second is dropped.
 
-Pull episodes to a workstation and render one:
+To get episodes off the robot and look at one:
 ```
 tools/pull_episodes.sh <user>@<robot ip> ./teleop_episodes
-python tools/render_episode.py ./teleop_episodes/<task slug>/<episode> --out ./videos/<name> --stills 4
+python tools/render_episode.py ./teleop_episodes/<task>/<episode> --out ./videos/<name> --stills 4
 ```
 
----
+## Turning episodes into a training set
 
-## Exporting to LeRobot
-
-`tools/hri_teleop_export.py` converts episodes into a LeRobot v2.1 dataset (parquet + mp4) with the features
-`action` [8], `observation.state` [11], `observation.images.head_cam`, `observation.images.wrist_cam` and the task
-sentence, at 10 Hz:
 ```
 python tools/hri_teleop_export.py ./teleop_episodes --output ./teleop_export --codec libx264
 ```
-It rejects episodes whose control loop fell behind (a tick longer than 0.25 s by default, `HRI_TELEOP_MAX_TICK_S`
-changes it) and writes a receipts file with what was exported and why anything was skipped.
+This writes a LeRobot v2.1 dataset: `action`, `observation.state`, the two camera videos and the task sentence. It
+skips episodes where the control loop fell behind (any step longer than 0.25 s) and writes down what it skipped and
+why.
 
-Note: the exporter currently imports the dataset writer and the policy contract from the MagicSim simulation framework
-it was developed in. To use it on its own, replace those imports with your own LeRobot writer; the episode format above
-is everything it reads.
+One caveat: the exporter still imports its dataset writer from MagicSim, the simulation framework this project grew up
+in, so it won't run on its own yet. If you only want the data, the folder layout above is all it reads, and swapping in
+your own writer is a small job.
 
----
-
-## Tests
+## Trying it without a robot or a headset
 
 ```
 python -m pytest tests/test_quest_teleop.py
 ```
-Tests that need the MagicSim package (contract check and exporter) are skipped without it.
+The tests that need MagicSim are skipped if it isn't installed.
 
-The whole chain without a headset or a robot, in three terminals:
+You can also run the whole chain with a fake headset, in three terminals:
 ```
 python stretch_teleop/quest_server.py --port 8453 --udp 127.0.0.1:5930 --status-port 5929 --cert-dir /tmp/certs
 python stretch_teleop/stretch_quest_teleop.py --task "x" --sim --out /tmp/data --quest-port 5930 --status-to 127.0.0.1:5929
 python stretch_teleop/fake_quest.py --url wss://127.0.0.1:8453/ws
 ```
 
----
+## Things I learned the hard way
 
-## Notes and known issues
+- Don't copy big files over the same Wi-Fi while teleoperating. The headset link drops.
+- Keep looking at the object while you grasp it. The robot's head follows yours, and if you look away the head camera
+  loses the object, which hurts any policy that depends on that view.
+- The sideways slide in clutch mode has no odometry behind it. It's fine for small corrections; use the left stick to
+  actually drive somewhere.
+- The Quest browser pauses when you take the headset off. The connection stays open but nothing arrives, so the robot
+  just stops. `python3 ~/stretch_teleop/page_cmd.py reload` reloads the page from the robot's side.
+- To leave the immersive view: Meta button, the bar at the bottom, then the X on the browser window.
 
-- **Network.** The Quest stream runs at about 90 Hz with ~10 ms round trip on a good network; occasional 100–300 ms gaps
-  happen on shared Wi-Fi. The camera push to the headset runs at 25–30 Hz. Copying large files over the same Wi-Fi while
-  teleoperating can break the headset link.
-- **Head camera.** The head pan follows the headset by default. Keep looking at the object while grasping, otherwise the
-  head camera loses it (a policy that only uses the head view needs the object in it).
-- **Clutch base slide** is rate control without odometry; drive longer distances with the left stick.
-- **Wrist roll** (`--wrist-roll`) can be teleoperated but is recorded separately (`wrist_roll_target.npy`) and is not
-  part of the 8 recorded commands.
-- **Headset browser** pauses when the headset is taken off: the connection stays open but nothing arrives, so the robot
-  stops. `python3 ~/stretch_teleop/page_cmd.py reload` reloads the page remotely.
-- **Ending an immersive session** on the Quest: Meta button, then the bar at the bottom, then the browser window's X.
+## What's in the repo
+
+- `stretch_teleop/` is everything that runs on the robot: the web page (`index.html`), the server behind it
+  (`quest_server.py`), the teleop and recorder (`stretch_quest_teleop.py`), the camera and robot helpers
+  (`stretch_policy_client.py`), the guard (`teleop_guard.py`, `depth_guard.py`, `guard_perception.py`), the start and
+  stop scripts, and a fake headset for testing.
+- `tools/` has the scripts you run from your own machine: deploy, pull episodes, render, export.
+- `tests/` has the test suite.
